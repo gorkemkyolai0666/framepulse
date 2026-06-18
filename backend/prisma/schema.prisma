@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  owner
+  manager
+  designer
+}
+
+enum OrderStatus {
+  quoted
+  sourcing
+  preparing
+  arranging
+  ready
+  delivered
+  cancelled
+}
+
+enum OrderType {
+  wedding
+  funeral
+  corporate
+  retail
+  subscription
+  seasonal
+}
+
+enum ArtworkCondition {
+  fresh
+  conditioning
+  arranged
+  wilted
+  discarded
+}
+
+enum ArtworkStatus {
+  in_stock
+  reserved
+  sold
+  expired
+}
+
+enum InstallationStatus {
+  scheduled
+  loading
+  en_route
+  delivered
+  cancelled
+}
+
+enum InstallationType {
+  wedding
+  event
+  wholesale
+  subscription
+  rush
+}
+
+enum AssemblyStatus {
+  scheduled
+  in_progress
+  completed
+  cancelled
+  full
+}
+
+enum MouldingCategory {
+  rose
+  tropical
+  foliage
+  seasonal
+  dried
+  other
+}
+
+enum MouldingStatus {
+  active
+  seasonal
+  discontinued
+}
+
+model Firm {
+  id             String   @id @default(uuid())
+  name           String
+  phone          String?
+  address        String?
+  city           String?
+  state          String?
+  zipCode        String?  @map("zip_code")
+  totalWorkbenches Int      @default(2) @map("total_cold_rooms")
+  timezone       String   @default("Europe/Istanbul")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  users                 User[]
+  framingOrders          FramingOrder[]
+  artworkPieces              ArtworkPiece[]
+  installationJobs          InstallationJob[]
+  frameAssemblies  FrameAssembly[]
+  mouldingProfiles MouldingProfile[]
+
+  @@map("firms")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  firstName    String   @map("first_name")
+  lastName     String   @map("last_name")
+  role         UserRole @default(owner)
+  firmId       String   @map("firm_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@map("users")
+}
+
+model FramingOrder {
+  id           String      @id @default(uuid())
+  firmId       String      @map("firm_id")
+  orderNumber  String      @map("order_number")
+  clientName   String      @map("client_name")
+  orderType    OrderType   @default(wedding) @map("order_type")
+  artworkCount    Int         @default(1) @map("stem_count")
+  status       OrderStatus @default(quoted)
+  dueDate      DateTime?   @map("due_date") @db.Date
+  workbenchName String?     @map("cold_room_name")
+  notes        String?
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  firm         Firm          @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  installationJobs InstallationJob[]
+  artworkPieces     ArtworkPiece[]
+
+  @@unique([firmId, orderNumber])
+  @@index([firmId, status])
+  @@map("framing_orders")
+}
+
+model ArtworkPiece {
+  id         String        @id @default(uuid())
+  firmId     String        @map("firm_id")
+  orderId    String?       @map("order_id")
+  pieceTitle    String        @map("lot_name")
+  mediumType String?       @map("flower_type")
+  condition  ArtworkCondition @default(fresh)
+  status     ArtworkStatus    @default(in_stock)
+  linearMeter Float?        @map("bunch_count")
+  notes      String?
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  firm  Firm         @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  order FramingOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([firmId, condition])
+  @@map("artwork_pieces")
+}
+
+model InstallationJob {
+  id           String         @id @default(uuid())
+  firmId       String         @map("firm_id")
+  orderId      String         @map("order_id")
+  installationName String         @map("delivery_name")
+  installationType InstallationType   @default(wedding) @map("delivery_type")
+  workbenchName String?        @map("cold_room_name")
+  siteDistanceKm      Int?           @map("route_km")
+  crewLoad  Float?         @map("vehicle_load")
+  scheduledAt  DateTime       @map("scheduled_at")
+  status       InstallationStatus @default(scheduled)
+  notes        String?
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  firm  Firm        @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  order FramingOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([firmId, status])
+  @@index([firmId, scheduledAt])
+  @@map("installation_jobs")
+}
+
+model FrameAssembly {
+  id          String         @id @default(uuid())
+  firmId      String         @map("firm_id")
+  title       String
+  description String?
+  instructor  String?
+  scheduledAt DateTime       @map("scheduled_at")
+  maxStudents Int            @default(8) @map("max_students")
+  enrolled    Int            @default(0)
+  status      AssemblyStatus @default(scheduled)
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@index([firmId, scheduledAt])
+  @@map("frame_assemblies")
+}
+
+model MouldingProfile {
+  id              String          @id @default(uuid())
+  firmId          String          @map("firm_id")
+  title           String
+  mouldingCategory MouldingCategory @default(rose) @map("variety_category")
+  status          MouldingStatus   @default(active)
+  shelfLifeDays   Int?            @map("shelf_life_days")
+  pricePerMeter   Float           @map("price_per_bunch")
+  leadDays        Float?          @map("lead_days")
+  notes           String?
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@index([firmId, mouldingCategory])
+  @@map("moulding_profiles")
+}
